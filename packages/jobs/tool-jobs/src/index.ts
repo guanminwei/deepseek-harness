@@ -1,12 +1,7 @@
 /**
- * Model-facing `job_output`, `job_list`, and `job_kill` tools over
- * `ctx.jobs`. Loading the plugin attaches the controller required by
- * producers. It also delivers completions the model has not already
- * collected to the owning agent: injected into a busy owner's next step, or
- * opening a turn on an idle one under the default `wakeup` delivery, unbounded
- * unless `maxConsecutiveWakes` caps it per owner. A notice carries the job's
- * output and result when it fits `inlineOutputBytes`, and `job_output`
- * withdraws a notice still pending.
+ * Registers job controls and delivers uncollected completions to the owning agent. Reading output
+ * withdraws a pending notice. Only wake idle owners within their configured wake limit.
+ * @see [Completion notices](../README.md#completion-notices)
  * @module @deepseek-ai/dsh-tool-jobs
  */
 
@@ -433,6 +428,7 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: 'job_output',
+    host: 'independent',
     description: 'Read a background job: output since the previous read for stream jobs, or the result of a finished final-output job.',
     // A timed-out wait returns job state rather than a TOOL_TIMEOUT error, so
     // this tool owns its deadline instead of using ToolDefinition.timeoutMs.
@@ -548,6 +544,7 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: 'job_list',
+    host: 'independent',
     description: 'List your background jobs (running and finished) with their ids, kinds, and statuses.',
     parameters: {},
     // Listing reads a status snapshot and consumes no output cursor or completion notice.
@@ -570,6 +567,7 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: 'job_kill',
+    host: 'independent',
     description: 'Request cancellation of a running background job.',
     parameters: {
       job_id: { type: 'string', required: true, description: 'Job id returned by the tool that started the background work.' },

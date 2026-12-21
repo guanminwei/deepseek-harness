@@ -33,6 +33,8 @@ kind: "package-reference"
 
 `seed` 携带完整的构造历史。fork 另外传入 `parentSource: { sessionId, endSeq }`：前 `endSeq` 条 seed 事件所复现的父会话（按实时 log 或持久化读出的原样）。[循环的创建生命周期](../agent-loop/README.zh.md#understand-the-implementation)负责 seed 校验、存储与取消。
 
+`ctx.agents.createFromData(data, { mode })` 在调用方已从 `ctx.sessionData` 取得、且尚未用于构造任何 Session 的可写 Session 数据上构建 agent。从调用起由注册表拥有 `data`；工厂在每次失败和 agent 拆除时关闭它。`mode` 决定三件事。`create` 用于新数据：Session 追加构造标记，在发布前紧邻的时刻将其与 seed 一同存储，agent 以 `startup` 宣告。`restore` 用于已打开的已存储数据：Session 追加恢复标记，除非调用方信号已经中止，否则在初始化前存储，agent 以 `resume` 宣告。信号已中止时，循环仍构造 Session 及所需的内存标记，跳过 flush，并在关闭数据后以取消错误拒绝。
+
 ```text
 const handle = await ctx.agents.create({
   sessionId,
@@ -123,7 +125,7 @@ await handle.agent.whenIdle()
 
 ### 注册表与生命周期
 
-`AgentRegistry` 为每个实时 agent 保留一个条目，含其载体与创建者关系。使用已构造的 agent 前，等待 `register()` 以 `startup` 来源完成串行创建监听器；异步工厂使用拆分的 `enter()`/`announce()` 对，使 setup 与初始化始终受回滚保护。创建期间请求的 detach 会等待所有已调用的异步监听器结算，且每次 detach 都绑定到确切条目，因此陈旧 disposer 无法移除之后出现的同 id 替代项。Teardown 停止并排空循环、撤销作用域、detach agent，再 detach 会话；私有清理完成后该 id 即可复用。
+`AgentRegistry` 为每个实时 agent 保留一个条目，含其载体与创建者关系。生产创建与恢复通过 `create()`、`resume()` 与 `createFromData()` 进行；异步工厂使用拆分的 `enter()`/`announce()` 对，使 setup 与初始化始终受回滚保护。测试可通过 [Agent 循环测试工具包](../../test-support/agent-loop-testkit/README.zh.md)发布已构造的 Agent。创建期间请求的 detach 会等待所有已调用的异步监听器结算，且每次 detach 都绑定到确切条目，因此陈旧 disposer 无法移除之后出现的同 id 替代项。Teardown 停止并排空循环、撤销作用域、detach agent，再 detach 会话；私有清理完成后该 id 即可复用。
 
 注册表还为它发布的每个 Agent 回答 Workspace 注册表的归档准入（[接缝](../../workspace/workspace/README.zh.md)）：`workspace/session-activity` 在会话的 Agent 运行时报告 `turn` 族（等待审批或回答的回合也算），`workspace/session-stop` 以用户自己的停止方式取消该回合——`agent.cancel({ kind: 'user' })`，但不带停止按钮的 `keepInbox`，因此排队输入被丢弃并记录一次收件箱拼接，而不会在之后唤醒已归档会话。任何一步都不等待收敛；没有活 Agent 的会话没有可运行的回合。`turn` 键从 [`src/types.ts`](src/types.ts) 合并进 `SessionActivityKindMap`，渲染各族的 Client 为此导入 `@deepseek-ai/dsh-agent/types`。
 
